@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>9-Tile Photo Puzzle — Level 1</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #141c2b;
+      --border: #28364f;
+      --text: #eef3fb;
+      --muted: #93a4be;
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      padding: 14px 14px calc(24px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .app { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 12px; }
+    header { display: flex; justify-content: space-between; align-items: baseline; }
+    h1 { margin: 0; font-size: 19px; font-weight: 700; }
+    .badge { font-size: 12px; color: var(--muted); background: var(--card); border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; }
+
+    .hud {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .stat {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+    }
+    .stat small { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .stat strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+    .timer-low { color: var(--bad); }
+
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, label.btn {
+      flex: 1;
+      min-width: 110px;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button.primary, label.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button:active, label.btn:active { transform: scale(0.98); }
+    input[type="file"] { display: none; }
+
+    .board-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 8px;
+      overflow: hidden;
+    }
+    .grid {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .tile {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 2px solid transparent;
+      background-size: 300% 300%;
+      background-repeat: no-repeat;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .tile.selected { border-color: var(--warn); box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35); transform: scale(0.97); }
+    .tile.correct::after {
+      content: "✓";
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.9);
+      color: #06210f;
+      font-size: 12px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+    }
+    .peek-img {
+      position: absolute;
+      inset: 8px;
+      width: calc(100% - 16px);
+      height: calc(100% - 16px);
+      object-fit: cover;
+      border-radius: 12px;
+      z-index: 5;
+      background: var(--bg);
+    }
+    .hidden { display: none; }
+
+    .banner {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    .banner.win { border-color: var(--ok); color: #bbf7d0; }
+    .banner.lose { border-color: var(--bad); color: #fecaca; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>9-Tile Photo Puzzle</h1>
+      <span class="badge">Level 1 • 3×3</span>
+    </header>
+
+    <div class="hud">
+      <div class="stat"><small>Time Left</small><strong id="timer">60s</strong></div>
+      <div class="stat"><small>Moves</small><strong id="moves">0</strong></div>
+      <div class="stat"><small>Matched</small><strong id="matched">0 / 9</strong></div>
+    </div>
+
+    <div class="controls">
+      <label class="btn primary" for="photoInput">Upload Photo</label>
+      <input id="photoInput" type="file" accept="image/*" />
+      <button type="button" id="shuffleBtn">Restart</button>
+      <button type="button" id="peekBtn">Hold Peek</button>
+    </div>
+
+    <div class="board-wrap">
+      <div id="grid" class="grid"></div>
+      <img id="peekImg" class="peek-img hidden" alt="Original preview" />
+    </div>
+
+    <div id="banner" class="banner">
+      Tap <strong>Upload Photo</strong> to start with your own image, or test with the built-in sample grid. Tap two tiles to swap them.
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const GRID_SIZE = 3;
+      const TOTAL = GRID_SIZE * GRID_SIZE;
+      const TIME_LIMIT = 60; // Level 1 seconds
+
+      let imageUrl = makeDefaultSample();
+      let order = [...Array(TOTAL).keys()]; // order[slotIndex] = originalTileId
+      let selectedSlot = null;
+      let moves = 0;
+      let timeLeft = TIME_LIMIT;
+      let intervalId = null;
+      let gameState = "ready"; // ready | playing | won | lost
+
+      const gridEl = document.getElementById("grid");
+      const peekImg = document.getElementById("peekImg");
+      const timerEl = document.getElementById("timer");
+      const movesEl = document.getElementById("moves");
+      const matchedEl = document.getElementById("matched");
+      const bannerEl = document.getElementById("banner");
+
+      function makeDefaultSample() {
+        const c = document.createElement("canvas");
+        c.width = 600;
+        c.height = 600;
+        const ctx = c.getContext("2d");
+        const grad = ctx.createLinearGradient(0, 0, 600, 600);
+        grad.addColorStop(0, "#2563eb");
+        grad.addColorStop(0.5, "#7c3aed");
+        grad.addColorStop(1, "#ec4899");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 600, 600);
+        ctx.fillStyle = "rgba(255,255,255,0.16)";
+        ctx.beginPath();
+        ctx.arc(300, 300, 175, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 46px -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("LEVEL 1", 300, 275);
+        ctx.font = "600 24px -apple-system, sans-serif";
+        ctx.fillText("Upload any photo", 300, 325);
+        return c.toDataURL("image/png");
+      }
+
+      function cropToSquareDataUrl(file, cb) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const size = 900;
+            const canvas = document.createElement("canvas");
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext("2d");
+            const minSide = Math.min(img.width, img.height);
+            const sx = (img.width - minSide) / 2;
+            const sy = (img.height - minSide) / 2;
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+            cb(canvas.toDataURL("image/jpeg", 0.92));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function shuffleOrder() {
+        const arr = [...Array(TOTAL).keys()];
+        do {
+          for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+          }
+        } while (arr.every((v, idx) => v === idx)); // ensure not already solved
+        return arr;
+      }
+
+      function startTimer() {
+        clearInterval(intervalId);
+        timeLeft = TIME_LIMIT;
+        updateHud();
+        intervalId = setInterval(() => {
+          if (gameState !== "playing") return;
+          timeLeft -= 1;
+          updateHud();
+          if (timeLeft <= 0) {
+            clearInterval(intervalId);
+            gameState = "lost";
+            setBanner("Time's up! Tap Restart to try Level 1 again.", "lose");
+          }
+        }, 1000);
+      }
+
+      function startLevel() {
+        order = shuffleOrder();
+        selectedSlot = null;
+        moves = 0;
+        gameState = "playing";
+        peekImg.src = imageUrl;
+        setBanner("Level 1 started — arrange all 9 tiles before time runs out.", "");
+        renderGrid();
+        startTimer();
+      }
+
+      function countMatched() {
+        return order.reduce((acc, tileId, slot) => acc + (tileId === slot ? 1 : 0), 0);
+      }
+
+      function updateHud() {
+        timerEl.textContent = `${Math.max(0, timeLeft)}s`;
+        timerEl.classList.toggle("timer-low", timeLeft <= 10 && gameState === "playing");
+        movesEl.textContent = String(moves);
+        matchedEl.textContent = `${countMatched()} / ${TOTAL}`;
+      }
+
+      function setBanner(msg, cls) {
+        bannerEl.textContent = msg;
+        bannerEl.className = "banner" + (cls ? " " + cls : "");
+      }
+
+      function renderGrid() {
+        gridEl.innerHTML = "";
+        order.forEach((tileId, slot) => {
+          const tile = document.createElement("div");
+          const isCorrect = tileId === slot;
+          tile.className = "tile" + (selectedSlot === slot ? " selected" : "") + (isCorrect ? " correct" : "");
+          const col = tileId % GRID_SIZE;
+          const row = Math.floor(tileId / GRID_SIZE);
+          tile.style.backgroundImage = `url("${imageUrl}")`;
+          tile.style.backgroundPosition = `${(col / (GRID_SIZE - 1)) * 100}% ${(row / (GRID_SIZE - 1)) * 100}%`;
+
+          tile.addEventListener("click", () => onTileTap(slot));
+          gridEl.appendChild(tile);
+        });
+        updateHud();
+      }
+
+      function onTileTap(slot) {
+        if (gameState !== "playing") return;
+
+        if (selectedSlot === null) {
+          selectedSlot = slot;
+          renderGrid();
+          return;
+        }
+
+        if (selectedSlot === slot) {
+          selectedSlot = null;
+          renderGrid();
+          return;
+        }
+
+        [order[selectedSlot], order[slot]] = [order[slot], order[selectedSlot]];
+        selectedSlot = null;
+        moves += 1;
+        renderGrid();
+
+        if (countMatched() === TOTAL) {
+          clearInterval(intervalId);
+          gameState = "won";
+          setBanner(`Cleared Level 1 in ${moves} moves with ${timeLeft}s left!`, "win");
+        }
+      }
+
+      document.getElementById("photoInput").addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        cropToSquareDataUrl(file, (dataUrl) => {
+          imageUrl = dataUrl;
+          startLevel();
+        });
+      });
+
+      document.getElementById("shuffleBtn").addEventListener("click", startLevel);
+
+      const peekBtn = document.getElementById("peekBtn");
+      const showPeek = (show) => peekImg.classList.toggle("hidden", !show);
+      peekBtn.addEventListener("touchstart", () => showPeek(true), { passive: true });
+      peekBtn.addEventListener("touchend", () => showPeek(false));
+      peekBtn.addEventListener("touchcancel", () => showPeek(false));
+      peekBtn.addEventListener("mousedown", () => showPeek(true));
+      peekBtn.addEventListener("mouseup", () => showPeek(false));
+      peekBtn.addEventListener("mouseleave", () => showPeek(false));
+
+      peekImg.src = imageUrl;
+      startLevel();
+    })();
+  </script>
+</body>
+</html>
