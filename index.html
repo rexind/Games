@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>Photo Puzzle — Levels 1–50</title>
+  <meta name="apple-mobile-web-app-title" content="Photo Puzzle" />
+  <title>Photo Puzzle</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -31,7 +32,7 @@
     }
     .app { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 12px; }
     header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    h1 { margin: 0; font-size: 19px; font-weight: 700; }
     .badges { display: flex; gap: 6px; }
     .badge {
       font-size: 12px;
@@ -69,6 +70,7 @@
     }
     button.primary, label.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     button:active, label.btn:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.6; }
     input[type="file"] { display: none; }
 
     .board-wrap {
@@ -144,13 +146,16 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 20px;
+      padding: 22px 20px;
       text-align: center;
       display: flex;
       flex-direction: column;
       gap: 12px;
     }
-    .modal h2 { margin: 0; font-size: 20px; color: var(--bad); }
+    .modal .emoji { font-size: 46px; line-height: 1; }
+    .modal h2 { margin: 0; font-size: 20px; }
+    .modal h2.lose { color: var(--bad); }
+    .modal h2.milestone { color: var(--ok); }
     .modal p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
     .modal button { width: 100%; padding: 13px; font-size: 15px; }
   </style>
@@ -158,7 +163,7 @@
 <body>
   <div class="app">
     <header>
-      <h1>Photo Puzzle</h1>
+      <h1 id="gameTitle">Photo Puzzle</h1>
       <div class="badges">
         <span class="badge" id="levelBadge">Lvl 1 / 50</span>
         <span class="badge" id="bestBadge">Best: 1</span>
@@ -167,7 +172,7 @@
 
     <div class="hud">
       <div class="stat"><small>Grid</small><strong id="gridLabel">3×3</strong></div>
-      <div class="stat"><small>Time</small><strong id="timer">60s</strong></div>
+      <div class="stat"><small>Time</small><strong id="timer">65s</strong></div>
       <div class="stat"><small>Moves</small><strong id="moves">0</strong></div>
       <div class="stat"><small>Matched</small><strong id="matched">0/9</strong></div>
     </div>
@@ -184,32 +189,73 @@
     </div>
 
     <div id="banner" class="banner">
-      Tap two tiles to swap them. Upload your own photo or tap <strong>Random</strong> for a generated picture.
+      Tap two tiles to swap them. Upload your own photo or tap <strong>Random</strong> for a hero, sportsperson, or celebrity.
     </div>
   </div>
 
+  <!-- Time-Up Modal -->
   <div id="timeoutModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal">
-      <h2>Time's Up!</h2>
+      <div class="emoji">⏰</div>
+      <h2 class="lose">Time's Up!</h2>
       <p id="timeoutDetail">You ran out of time on Level 1. Retry to start again from Level 1.</p>
       <button type="button" id="retryBtn" class="primary">Retry (Start Level 1)</button>
     </div>
   </div>
 
+  <!-- Every 5 Levels Milestone Modal -->
+  <div id="milestoneModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="emoji" id="milestoneEmoji">👍</div>
+      <h2 class="milestone" id="milestoneTitle">Going Good!</h2>
+      <p id="milestoneMsg">You cleared Level 5!</p>
+      <button type="button" id="continueBtn" class="primary">Next Level</button>
+    </div>
+  </div>
+
   <script>
     (function () {
+      const GAME_NAME = "Photo Puzzle"; // Change anytime to rename
       const MAX_LEVEL = 50;
       const BEST_KEY = "photo_puzzle_best_level_v1";
+
+      const RANDOM_PEOPLE = [
+        "Sachin_Tendulkar", "Virat_Kohli", "MS_Dhoni", "Rohit_Sharma",
+        "Lionel_Messi", "Cristiano_Ronaldo", "Lewis_Hamilton", "Marc_Márquez",
+        "Roger_Federer", "Serena_Williams", "Usain_Bolt",
+        "Mahesh_Babu", "Prabhas", "Allu_Arjun", "Ram_Charan", "N._T._Rama_Rao_Jr.",
+        "Shah_Rukh_Khan", "Rajinikanth", "Kamal_Haasan",
+        "Robert_Downey_Jr.", "Chris_Hemsworth", "Tom_Cruise", "Keanu_Reeves",
+        "Scarlett_Johansson", "Cillian_Murphy", "Leonardo_DiCaprio", "Elizabeth_Olsen"
+      ];
+
+      const MILESTONES = {
+        5:  { emoji: "👍", title: "Going Good!",          msg: "Level 5 cleared! Nice start—keep that momentum going." },
+        10: { emoji: "🔥", title: "You're On Fire!",      msg: "Level 10 done! Next up: 4×4 grids." },
+        15: { emoji: "🎯", title: "Sharp Eye!",           msg: "15 levels cleared with clean swaps!" },
+        20: { emoji: "⚡", title: "Fast Hands!",          msg: "20 levels down—you're flying through these." },
+        25: { emoji: "💪", title: "Halfway Champion!",    msg: "Level 25 complete! Halfway to 50." },
+        30: { emoji: "🌟", title: "Puzzle Pro!",          msg: "30 levels cleared! Ready for tougher 5×5 boards." },
+        35: { emoji: "🚀", title: "Unstoppable!",         msg: "35 down—nothing slowing you down now." },
+        40: { emoji: "🏅", title: "Almost Legendary!",    msg: "40 levels cleared! Final 10 ahead (6×6)." },
+        45: { emoji: "🎉", title: "Final Stretch!",       msg: "Level 45 done—only 5 levels left to the crown!" },
+        50: { emoji: "👑", title: "Grandmaster!",         msg: "You conquered all 50 levels of Photo Puzzle!" }
+      };
+
+      document.title = GAME_NAME;
+      document.getElementById("gameTitle").textContent = GAME_NAME;
 
       let level = 1;
       let bestLevel = Number(localStorage.getItem(BEST_KEY) || "1") || 1;
       let imageUrl = generateRandomPicture();
+      let imageLabel = "Pattern";
+      let lastPerson = "";
       let order = [];
       let selectedSlot = null;
       let moves = 0;
-      let timeLeft = 60;
+      let timeLeft = 65;
       let intervalId = null;
-      let gameState = "playing"; // playing | won | lost
+      let gameState = "playing"; // playing | won | lost | milestone
 
       const levelBadge = document.getElementById("levelBadge");
       const bestBadge = document.getElementById("bestBadge");
@@ -219,8 +265,14 @@
       const matchedEl = document.getElementById("matched");
       const gridEl = document.getElementById("grid");
       const bannerEl = document.getElementById("banner");
+      const randomBtn = document.getElementById("randomBtn");
       const timeoutModal = document.getElementById("timeoutModal");
       const timeoutDetail = document.getElementById("timeoutDetail");
+      const milestoneModal = document.getElementById("milestoneModal");
+      const milestoneEmoji = document.getElementById("milestoneEmoji");
+      const milestoneTitle = document.getElementById("milestoneTitle");
+      const milestoneMsg = document.getElementById("milestoneMsg");
+      const continueBtn = document.getElementById("continueBtn");
 
       function getGridSize(lvl) {
         if (lvl <= 10) return 3;
@@ -251,7 +303,6 @@
         const h1 = randInt(0, 359);
         const h2 = (h1 + randInt(55, 165)) % 360;
         const h3 = (h2 + randInt(55, 165)) % 360;
-
         const bg = ctx.createLinearGradient(0, 0, size, size);
         bg.addColorStop(0, `hsl(${h1}, 78%, 46%)`);
         bg.addColorStop(0.55, `hsl(${h2}, 74%, 42%)`);
@@ -259,68 +310,70 @@
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, size, size);
 
-        // Geometric shapes + rings + diagonal stripes so tiles are visually distinct
-        const shapes = randInt(10, 16);
-        for (let i = 0; i < shapes; i++) {
+        for (let i = 0; i < randInt(10, 16); i++) {
           const hue = (h1 + i * randInt(22, 68)) % 360;
           ctx.fillStyle = `hsla(${hue}, 85%, ${randInt(45, 75)}%, 0.42)`;
           ctx.strokeStyle = `hsla(${(hue + 180) % 360}, 90%, 82%, 0.72)`;
           ctx.lineWidth = randInt(4, 10);
-
           const x = randInt(60, size - 60);
           const y = randInt(60, size - 60);
           const r = randInt(45, 175);
-
           if (i % 3 === 0) {
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
+            ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           } else if (i % 3 === 1) {
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.rotate((randInt(0, 180) * Math.PI) / 180);
-            ctx.fillRect(-r / 2, -r / 2, r, r);
-            ctx.strokeRect(-r / 2, -r / 2, r, r);
-            ctx.restore();
+            ctx.save(); ctx.translate(x, y); ctx.rotate((randInt(0, 180) * Math.PI) / 180);
+            ctx.fillRect(-r / 2, -r / 2, r, r); ctx.strokeRect(-r / 2, -r / 2, r, r); ctx.restore();
           } else {
-            ctx.beginPath();
-            ctx.moveTo(x, y - r);
-            ctx.lineTo(x + r * 0.9, y + r * 0.75);
-            ctx.lineTo(x - r * 0.9, y + r * 0.75);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.9, y + r * 0.75);
+            ctx.lineTo(x - r * 0.9, y + r * 0.75); ctx.closePath(); ctx.fill(); ctx.stroke();
           }
         }
-
-        // Subtle coordinate grid lines for landmark cues
-        ctx.strokeStyle = "rgba(255,255,255,0.16)";
-        ctx.lineWidth = 2;
-        for (let g = 150; g < size; g += 150) {
-          ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, size); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(size, g); ctx.stroke();
-        }
-
         return canvas.toDataURL("image/jpeg", 0.92);
       }
 
-      function cropToSquareDataUrl(file, cb) {
+      function cropImageToSquare(img) {
+        const size = 900;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = Math.max(0, (img.height - minSide) * 0.2); // bias slightly upward for portraits
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        return canvas.toDataURL("image/jpeg", 0.92);
+      }
+
+      async function fetchRandomCelebrityOrHero() {
+        const candidates = RANDOM_PEOPLE.filter(p => p !== lastPerson);
+        const pick = candidates[randInt(0, candidates.length - 1)];
+        lastPerson = pick;
+
+        try {
+          const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(pick)}`);
+          if (!res.ok) throw new Error("No summary");
+          const data = await res.json();
+          const src = (data.originalimage && data.originalimage.source) || (data.thumbnail && data.thumbnail.source);
+          if (!src) throw new Error("No image");
+
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = reject;
+            img.src = src;
+          });
+          return { url: cropImageToSquare(img), label: data.title || pick.replace(/_/g, " ") };
+        } catch (_) {
+          return { url: generateRandomPicture(), label: "Random Pattern" };
+        }
+      }
+
+      function cropFileToSquare(file, cb) {
         const reader = new FileReader();
         reader.onload = () => {
           const img = new Image();
-          img.onload = () => {
-            const size = 900;
-            const canvas = document.createElement("canvas");
-            canvas.width = size;
-            canvas.height = size;
-            const ctx = canvas.getContext("2d");
-            const minSide = Math.min(img.width, img.height);
-            const sx = (img.width - minSide) / 2;
-            const sy = (img.height - minSide) / 2;
-            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-            cb(canvas.toDataURL("image/jpeg", 0.92));
-          };
+          img.onload = () => cb(cropImageToSquare(img));
           img.src = reader.result;
         };
         reader.readAsDataURL(file);
@@ -356,12 +409,15 @@
 
       function startLevel(targetLevel, keepImage = true) {
         level = Math.max(1, Math.min(MAX_LEVEL, targetLevel));
-        if (!keepImage) imageUrl = generateRandomPicture();
+        if (!keepImage) {
+          imageUrl = generateRandomPicture();
+          imageLabel = "Pattern";
+        }
         timeoutModal.classList.add("hidden");
+        milestoneModal.classList.add("hidden");
 
         const size = getGridSize(level);
-        const total = size * size;
-        order = shuffleOrder(total);
+        order = shuffleOrder(size * size);
         selectedSlot = null;
         moves = 0;
         gameState = "playing";
@@ -369,7 +425,7 @@
         gridEl.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
         gridEl.style.gridTemplateRows = `repeat(${size}, 1fr)`;
 
-        setBanner(`Level ${level} of ${MAX_LEVEL} — ${size}×${size} grid. Beat the clock!`, "");
+        setBanner(`Level ${level} of ${MAX_LEVEL} (${imageLabel}) — beat the clock!`, "");
         renderGrid();
         startTimer();
       }
@@ -380,14 +436,13 @@
 
       function updateHud() {
         const size = getGridSize(level);
-        const total = size * size;
         levelBadge.textContent = `Lvl ${level} / ${MAX_LEVEL}`;
         bestBadge.textContent = `Best: ${bestLevel}`;
         gridLabel.textContent = `${size}×${size}`;
         timerEl.textContent = `${Math.max(0, timeLeft)}s`;
         timerEl.classList.toggle("timer-low", timeLeft <= 10 && gameState === "playing");
         movesEl.textContent = String(moves);
-        matchedEl.textContent = `${countMatched()}/${total}`;
+        matchedEl.textContent = `${countMatched()}/${size * size}`;
       }
 
       function setBanner(msg, cls) {
@@ -415,7 +470,6 @@
 
       function onTileTap(slot) {
         if (gameState !== "playing") return;
-
         if (selectedSlot === null) {
           selectedSlot = slot;
           renderGrid();
@@ -435,15 +489,23 @@
         const size = getGridSize(level);
         if (countMatched() === size * size) {
           clearInterval(intervalId);
-          gameState = "won";
           if (level > bestLevel) {
             bestLevel = level;
             localStorage.setItem(BEST_KEY, String(bestLevel));
           }
-          if (level >= MAX_LEVEL) {
-            setBanner(`Champion! You cleared all ${MAX_LEVEL} levels! Tap Random or Restart for Level 1.`, "win");
+
+          const milestone = MILESTONES[level];
+          if (milestone) {
+            gameState = "milestone";
+            milestoneEmoji.textContent = milestone.emoji;
+            milestoneTitle.textContent = milestone.title;
+            milestoneMsg.textContent = milestone.msg;
+            continueBtn.textContent = level >= MAX_LEVEL ? "Play Again (Level 1)" : `Continue to Level ${level + 1}`;
+            milestoneModal.classList.remove("hidden");
             return;
           }
+
+          gameState = "won";
           setBanner(`Level ${level} cleared in ${moves} moves! Advancing to Level ${level + 1}...`, "win");
           setTimeout(() => {
             if (gameState === "won") startLevel(level + 1, true);
@@ -454,22 +516,29 @@
       document.getElementById("photoInput").addEventListener("change", (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
-        cropToSquareDataUrl(file, (dataUrl) => {
+        cropFileToSquare(file, (dataUrl) => {
           imageUrl = dataUrl;
+          imageLabel = "Your Photo";
           startLevel(1, true);
         });
       });
 
-      document.getElementById("randomBtn").addEventListener("click", () => {
-        startLevel(level, false);
+      randomBtn.addEventListener("click", async () => {
+        randomBtn.disabled = true;
+        randomBtn.textContent = "Loading...";
+        const picked = await fetchRandomCelebrityOrHero();
+        imageUrl = picked.url;
+        imageLabel = picked.label;
+        randomBtn.textContent = "Random";
+        randomBtn.disabled = false;
+        startLevel(level, true);
       });
 
-      document.getElementById("restartBtn").addEventListener("click", () => {
-        startLevel(1, true);
-      });
-
-      document.getElementById("retryBtn").addEventListener("click", () => {
-        startLevel(1, true);
+      document.getElementById("restartBtn").addEventListener("click", () => startLevel(1, true));
+      document.getElementById("retryBtn").addEventListener("click", () => startLevel(1, true));
+      continueBtn.addEventListener("click", () => {
+        if (level >= MAX_LEVEL) startLevel(1, true);
+        else startLevel(level + 1, true);
       });
 
       startLevel(1, true);
